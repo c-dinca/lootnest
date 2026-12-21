@@ -28,6 +28,34 @@ func (k PSKnows) Knows(dualsense bool) bool {
 	return k.DualShock
 }
 
+// PadGame is one running game the pads are decided for.
+type PadGame struct {
+	Knows PSKnows
+	// Asks is whether it may want Xbox pads: a game Lootnest follows or
+	// stands behind. A Steam game Lootnest didn't start only keeps the pads
+	// as they are when it knows them.
+	Asks bool
+}
+
+// PadsAsXbox says which PlayStation pads become Xbox ones while these
+// games run: a pad does when some game asks for it and no game knows it.
+// The Xbox pad is the whole PC's, not one game's, so a game that knows the
+// DualSense would see it twice and switch its button signs to Xbox's each
+// time the copy moved; that game wins over a launcher or Discord running
+// beside it (the owner, 21 Dec 2026).
+func PadsAsXbox(games []PadGame) (dualsense, dualshock bool) {
+	var askDS, askDS4, knowDS, knowDS4 bool
+	for _, g := range games {
+		knowDS = knowDS || g.Knows.DualSense
+		knowDS4 = knowDS4 || g.Knows.DualShock
+		if g.Asks {
+			askDS = askDS || !g.Knows.DualSense
+			askDS4 = askDS4 || !g.Knows.DualShock
+		}
+	}
+	return askDS && !knowDS, askDS4 && !knowDS4
+}
+
 // Steam's store categories for PlayStation pads: 55 and 56 are "DualShock
 // Controller Support", 57 and 58 "DualSense Controller Support" (one of
 // each pair is the Bluetooth one; either says the game reads the pad).

@@ -1,8 +1,11 @@
 package app
 
 import (
+	"cmp"
 	"fmt"
+	"path/filepath"
 	"sort"
+	"strconv"
 	"strings"
 	"sync"
 	"time"
@@ -21,8 +24,11 @@ import (
 // A game that knows PlayStation pads itself (Steam's DualShock and
 // DualSense categories, its store details, Sony's pad library in its
 // folder: core/padknows.go) gets them as they are, since it would see each
-// one twice and one pad would play for two people. A game's launch options
-// can say otherwise both ways (KeepPad, XboxPad). Lootnest ships no
+// one twice and one pad would play for two people. Such a game wins over
+// anything else running beside it (Discord, a launcher), and the game
+// Steam says runs counts too, however it was started (the owner, 21 Dec
+// 2026: a DualSense game kept switching its signs to Xbox's). A game's
+// launch options can say otherwise both ways (KeepPad, XboxPad). Lootnest ships no
 // driver, hides nothing, and sends nothing to the pads.
 
 type padBridge struct {
@@ -50,41 +56,68 @@ var padKnowsKept = struct {
 // padTick starts the bridge when a game that wants it runs and the setting
 // is on, tells it which pads to turn into Xbox ones, and takes it away when
 // no game wants it. It runs with the game watch.
-func (a *App) padTick(running []achRun) {
+func (a *App) padTick(running []achRun, procs map[string]bool) {
 	a.mu.Lock()
 	on := a.cfg != nil && a.cfg.Settings.PadAsXbox && !a.safe
 	var opts map[string]core.LaunchOptions
 	if on {
 		opts = a.cfg.LaunchOpts
 	}
-	behind := a.conGame != ""
+	con := a.conGame
 	a.mu.Unlock()
-	if len(running) == 0 {
-		padKnowsKept.Lock()
-		clear(padKnowsKept.m)
-		padKnowsKept.Unlock()
-	}
-	ds, ds4, kept := false, false, ""
+	var games []core.PadGame
+	looked := false // some game was asked about: keep what it knows for the next look
+	kept := ""
 	if on {
-		for _, r := range running {
+		seen, seenApp := map[string]bool{}, map[int]bool{}
+		add := func(r achRun, asks bool) {
+			looked = true
 			o := opts[r.key]
 			var k core.PSKnows
 			switch {
 			case o.KeepPad:
 				k = core.PSKnows{DualShock: true, DualSense: true, Why: "you"}
 			case !o.XboxPad:
-				k = a.psKnows(r)
+				k = a.psKnows(r, asks)
 			}
-			ds = ds || !k.DualSense
-			ds4 = ds4 || !k.DualShock
+			if !asks && !k.DualSense && !k.DualShock {
+				return
+			}
+			games = append(games, core.PadGame{Knows: k, Asks: asks})
+			seen[r.key] = true
+			if r.appID > 0 {
+				seenApp[r.appID] = true
+			}
 			if (k.DualSense || k.DualShock) && kept == "" {
 				kept = r.name
 			}
 		}
-		if len(running) == 0 && behind { // a game Lootnest stands behind but can't follow by its process
-			ds, ds4 = true, true
+		for _, r := range running {
+			add(r, true)
+		}
+		// The game Lootnest stands behind in Big Picture or TV mode when it
+		// isn't among them: a Steam game (achievements leave those to
+		// Steam), or one whose process isn't seen yet. A key that names no
+		// game Lootnest knows (an app) gets Xbox pads, as before.
+		if con != "" && !seen[con] && !seen["game:"+con] {
+			if r, ok := a.padRunOf(con); ok {
+				add(r, true)
+			} else {
+				games = append(games, core.PadGame{Asks: true})
+			}
+		}
+		// The game Steam says runs, however it was started: one that knows
+		// PlayStation pads keeps them as they are.
+		if id := steamRunningApp(procs); id > 0 && !seenApp[id] {
+			add(a.steamRunOf(id), false)
 		}
 	}
+	if !looked {
+		padKnowsKept.Lock()
+		clear(padKnowsKept.m)
+		padKnowsKept.Unlock()
+	}
+	ds, ds4 := core.PadsAsXbox(games)
 	want := ds || ds4
 	a.mu.Lock()
 	b := a.pad
@@ -97,7 +130,7 @@ func (a *App) padTick(running []achRun) {
 		return
 	case want:
 		b.ds, b.ds4, b.kept, b.idle = ds, ds4, kept, time.Time{}
-	case b != nil && on && len(running) == 0 && (b.idle.IsZero() || time.Since(b.idle) < padHold):
+	case b != nil && on && len(games) == 0 && (b.idle.IsZero() || time.Since(b.idle) < padHold):
 		if b.idle.IsZero() {
 			b.idle = time.Now()
 		}
@@ -116,8 +149,73 @@ func (a *App) padTick(running []achRun) {
 	a.mu.Unlock()
 }
 
+// padRunOf is the game a console key names (App.conGame: a Library key, or
+// a game with profiles' id), as achRunning would give it.
+func (a *App) padRunOf(key string) (achRun, bool) {
+	found := a.libraryGames()
+	for _, f := range found {
+		if f.Key == key {
+			return achRun{key: f.Key, name: f.Name, dir: f.Dir, appID: cmp.Or(f.AppID, f.SteamID)}, true
+		}
+	}
+	a.mu.Lock()
+	var c core.Game
+	g := a.cfg.Game(key)
+	if g != nil {
+		c = *g
+	}
+	a.mu.Unlock()
+	if g == nil {
+		return achRun{}, false
+	}
+	r := achRun{key: "game:" + key, name: c.Name, game: &c, appID: core.GameAppID(&c)}
+	if exe, err := a.env.ResolveExe(c.Launch.Exe); err == nil {
+		r.dir = filepath.Dir(exe)
+	}
+	if r.dir == "" && r.appID > 0 {
+		for _, f := range found {
+			if f.AppID == r.appID {
+				r.dir = f.Dir
+				break
+			}
+		}
+	}
+	return r, true
+}
+
+// steamRunOf is a Steam app as a running game: its Library entry when it
+// has one.
+func (a *App) steamRunOf(id int) achRun {
+	for _, f := range a.libraryGames() {
+		if f.AppID == id {
+			return achRun{key: f.Key, name: f.Name, dir: f.Dir, appID: id}
+		}
+	}
+	return achRun{key: fmt.Sprintf("steam:%d", id), name: fmt.Sprintf("Steam app %d", id), appID: id}
+}
+
+// steamRunningApp is the game Steam says runs now (its RunningAppID in the
+// registry), 0 when none or when Steam itself isn't running.
+func steamRunningApp(procs map[string]bool) int {
+	if !procs["steam"] {
+		return 0
+	}
+	_, vals, err := plat.ReadRegKey(`HKCU\Software\Valve\Steam`)
+	if err != nil {
+		return 0
+	}
+	for k, v := range vals {
+		if strings.EqualFold(k, "RunningAppID") {
+			n, _ := strconv.Atoi(v)
+			return n
+		}
+	}
+	return 0
+}
+
 // psKnows is what a running game knows of PlayStation pads, read once.
-func (a *App) psKnows(r achRun) core.PSKnows {
+// asks is whether the game may want Xbox pads (core.PadGame), for the log.
+func (a *App) psKnows(r achRun, asks bool) core.PSKnows {
 	padKnowsKept.Lock()
 	k, ok := padKnowsKept.m[r.key]
 	padKnowsKept.Unlock()
@@ -133,8 +231,10 @@ func (a *App) psKnows(r achRun) core.PSKnows {
 		a.logf("Controller as Xbox: %s knows PlayStation controllers itself (%s), so they're left as they are", r.name, k.Why)
 	case k.DualSense || k.DualShock:
 		a.logf("Controller as Xbox: %s knows only the %s itself (%s)", r.name, map[bool]string{true: "DualSense", false: "DualShock 4"}[k.DualSense], k.Why)
-	default:
+	case asks:
 		a.logf("Controller as Xbox: nothing says %s knows PlayStation controllers, so they're shown to it as Xbox ones", r.name)
+	default:
+		a.logf("Controller as Xbox: Steam runs %s, which doesn't know PlayStation controllers itself", r.name)
 	}
 	return k
 }

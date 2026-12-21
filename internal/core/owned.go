@@ -6,6 +6,7 @@ import (
 	"encoding/base64"
 	"encoding/binary"
 	"encoding/json"
+	"fmt"
 	"io"
 	"os"
 	"path/filepath"
@@ -92,7 +93,12 @@ type steamApp struct {
 
 // steamAppInfo reads the name and type of the apps in want from Steam's
 // binary appinfo.vdf (versions 27 to 29); the others are skipped unread.
+// Steam's client of November 2026 replaced that file with 256 shards in
+// appcache\appinfo (format 42): read there when the file is gone.
 func steamAppInfo(path string, want map[int]bool) map[int]steamApp {
+	if _, err := os.Stat(path); err != nil && len(want) > 0 {
+		return steamAppShards(filepath.Join(filepath.Dir(path), "appinfo"), want)
+	}
 	out := map[int]steamApp{}
 	f, err := os.Open(path)
 	if err != nil || len(want) == 0 {
@@ -175,6 +181,99 @@ func categoriesOf(common map[string]any) map[int]bool {
 		}
 	}
 	return out
+}
+
+// Steam's appinfo in shards (format 42, magic 0x0756442A), as SteamDB's
+// SteamAppInfo documents it (github.com/xPaw/SteamAppInfo):
+// appcache\appinfo\appinfo_XX.vdf, XX the app's shard in hex. Each file is
+// a 44-byte header (magic, universe, shard, shards, apps, index size,
+// strings, string table size, data size, two CRCs), the index (per app:
+// id, data offset, data size, the size of the rest of the entry, then
+// that rest), the shard's key names (null-terminated, as many as the
+// header says), then the data: per app a SHA-1 and its binary key-values,
+// whose keys are indexes into the names, as in appinfo.vdf 29.
+const (
+	appInfoShardMagic = 0x0756442A
+	appInfoShardHead  = 44
+	appInfoShardMax   = 64 << 20 // one shard; Steam's are a few hundred KB
+)
+
+// appInfoShard is the shard an app id is kept in: the low byte of the
+// MurmurHash3 finalizer of the id.
+func appInfoShard(id uint32) int {
+	h := id
+	h ^= h >> 16
+	h *= 0x85EBCA6B
+	h ^= h >> 13
+	h *= 0xC2B2AE35
+	h ^= h >> 16
+	return int(h & 0xFF)
+}
+
+// steamAppShards reads the apps in want from the shards in dir.
+func steamAppShards(dir string, want map[int]bool) map[int]steamApp {
+	out := map[int]steamApp{}
+	shards := map[int]bool{}
+	for id := range want {
+		if id > 0 {
+			shards[appInfoShard(uint32(id))] = true
+		}
+	}
+	for s := range shards {
+		b, err := os.ReadFile(filepath.Join(dir, fmt.Sprintf("appinfo_%02x.vdf", s)))
+		if err != nil || len(b) > appInfoShardMax {
+			continue
+		}
+		readAppInfoShard(b, want, out)
+	}
+	return out
+}
+
+// readAppInfoShard adds the apps in want that one shard file holds to out.
+func readAppInfoShard(b []byte, want map[int]bool, out map[int]steamApp) {
+	le := binary.LittleEndian
+	if len(b) < appInfoShardHead || le.Uint32(b) != appInfoShardMagic {
+		return
+	}
+	apps := int(le.Uint32(b[16:]))
+	indexSize := int(le.Uint32(b[20:]))
+	strCount := int(le.Uint32(b[24:]))
+	strSize := int(le.Uint32(b[28:]))
+	dataSize := int(le.Uint32(b[32:]))
+	strStart := appInfoShardHead + indexSize
+	dataStart := strStart + strSize
+	if indexSize < 0 || strSize < 0 || dataSize < 0 || strStart < appInfoShardHead || dataStart < strStart ||
+		dataStart+dataSize > len(b) || dataStart+dataSize < dataStart || strCount > strSize {
+		return
+	}
+	var strs []string
+	table := b[strStart:dataStart]
+	for len(strs) < strCount {
+		j := bytes.IndexByte(table, 0)
+		if j < 0 {
+			return
+		}
+		strs = append(strs, string(table[:j]))
+		table = table[j+1:]
+	}
+	index := b[appInfoShardHead:strStart]
+	data := b[dataStart : dataStart+dataSize]
+	for n := 0; n < apps && len(index) >= 16; n++ {
+		id := le.Uint32(index)
+		off, size, rest := int(le.Uint32(index[4:])), int(le.Uint32(index[8:])), int(le.Uint32(index[12:]))
+		if rest < 0 || 16+rest > len(index) {
+			return
+		}
+		index = index[16+rest:]
+		if !want[int(id)] || off < 0 || size < 20 || off+size > len(data) || off+size < off {
+			continue
+		}
+		p := &binVDF{b: data[off+20 : off+size], strs: strs, v29: true}
+		if m, ok := p.obj(0); ok {
+			common := vdfMap(vdfMap(m, "appinfo"), "common")
+			out[int(id)] = steamApp{vdfStr(common, "name"), vdfStr(common, "type"), padOfCommon(common), categoriesOf(common)}
+		}
+	}
 }
 
 // appInfoStrings reads appinfo.vdf 29's table of key names at off.

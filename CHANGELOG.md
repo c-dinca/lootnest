@@ -1,5 +1,10 @@
 # Changelog
 
+## Unreleased
+
+- **A DualSense game keeps its PlayStation buttons.** With "PlayStation controller as Xbox" on, a game that knows the DualSense could see it as an Xbox controller too, so its button signs kept switching between the two. Three things caused it, and all three are fixed. Steam's update of November 2026 moved its game data into a new folder Lootnest couldn't read, so no Steam game counted as knowing PlayStation controllers; Lootnest reads the new folder now. Discord, a launcher or another program open beside the game also asked for an Xbox controller; now a game that knows the DualSense wins. And a Steam game started from Big Picture or TV mode always got an Xbox controller; Lootnest now checks what that game knows, and also checks the game Steam says is running, however it was started.
+- **Steam's data is read again.** The same new folder also holds what Lootnest reads for Steam games you own but haven't installed, a game's controller support, and the overlay, so those work again with the latest Steam.
+
 ## 2.24.2
 
 - **Trying a save puts it where the game reads saves.** A save brought for Red Dead Redemption 2 went into the first folder Lootnest swaps for the game, which can be its Settings folder, where the game never looks for saves, so the run started at the prologue. The save now goes beside the saves like it, in whichever of the game's folders they are, and the run leaves out your other saves of that kind along with their .bak copies. When no folder has a save like it yet, Lootnest asks which folder it goes in. You can still choose the folder yourself.

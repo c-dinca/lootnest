@@ -82,3 +82,28 @@ func TestLaunchOptionsPadOneOrOther(t *testing.T) {
 		t.Fatalf("Xbox: %+v", o)
 	}
 }
+
+func TestPadsAsXbox(t *testing.T) {
+	knows := PSKnows{DualShock: true, DualSense: true, Why: "steam"}
+	only4 := PSKnows{DualShock: true, Why: "steam"}
+	cases := []struct {
+		name    string
+		games   []PadGame
+		ds, ds4 bool
+	}{
+		{"nothing runs", nil, false, false},
+		{"a game that doesn't know them", []PadGame{{Asks: true}}, true, true},
+		{"a game that knows them", []PadGame{{Knows: knows, Asks: true}}, false, false},
+		// The owner, 21 Dec 2026: Discord or a launcher beside a DualSense
+		// game made Xbox pads, and the game's signs kept switching.
+		{"Discord beside a game that knows them", []PadGame{{Asks: true}, {Knows: knows, Asks: true}}, false, false},
+		{"a Steam game Lootnest didn't start, knowing them", []PadGame{{Asks: true}, {Knows: knows}}, false, false},
+		{"a Steam game Lootnest didn't start, not knowing them", []PadGame{{}}, false, false},
+		{"a game that knows only the DualShock 4", []PadGame{{Knows: only4, Asks: true}}, true, false},
+	}
+	for _, c := range cases {
+		if ds, ds4 := PadsAsXbox(c.games); ds != c.ds || ds4 != c.ds4 {
+			t.Errorf("%s: DualSense %v, DualShock 4 %v; want %v, %v", c.name, ds, ds4, c.ds, c.ds4)
+		}
+	}
+}
