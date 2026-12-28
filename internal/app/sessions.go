@@ -155,6 +155,9 @@ func (a *App) startSwap(req swapRequest) (Need, error) {
 		return Need{}, err
 	}
 	active := a.store.LoadState()[g.ID]
+	if active == core.OwnerNobody && req.FirstOwner == "" {
+		req.FirstOwner = core.OwnerNobody // no profile's files are in place (brought from Windows)
+	}
 	if active != "" && cfg.Player(active) == nil {
 		active = ""
 	}

@@ -11,6 +11,7 @@ import (
 	"os"
 	"runtime"
 	"strings"
+	"time"
 
 	"lootnest/internal/app"
 )
@@ -21,7 +22,7 @@ func init() {
 }
 
 func main() {
-	var tray, safe bool
+	var tray, safe, restarted bool
 	var launch string
 	args := os.Args[1:]
 	for i := 0; i < len(args); i++ {
@@ -30,6 +31,8 @@ func main() {
 			tray = true
 		case "--safe-mode":
 			safe = true
+		case "--restarted": // the old Lootnest is still closing
+			restarted = true
 		case "--launch":
 			if i+1 < len(args) {
 				launch = args[i+1]
@@ -38,7 +41,12 @@ func main() {
 		}
 	}
 
-	if !app.AcquireInstance() {
+	got := app.AcquireInstance()
+	for i := 0; !got && restarted && i < 100; i++ {
+		time.Sleep(100 * time.Millisecond)
+		got = app.AcquireInstance()
+	}
+	if !got {
 		// Already running: hand the request to that Lootnest.
 		cmd := "show"
 		switch {

@@ -139,6 +139,7 @@
       ["cloud", SET_CATS.cloud, GI.cloud, () => sub("", "", setRow("Sync folder, versions and encryption", "", b("secondary", 'data-action="nav" data-view="cloud"', "Open")))],
       ["data", SET_CATS.data, GI.folder, () => sub("Your data", "", `
           ${setRow("Data folder", `<p class="selectable">${esc(S.d.dataDir)}</p>`, b("secondary", 'data-action="open-data"', "Open"))}
+          ${S.d.platform === "linux" ? setRow("Lootnest from Windows", "Your profiles, runs, saves and history from Lootnest on Windows.", `<button class="ln-button ln-button--secondary ln-button--sm" data-action="win-open" aria-haspopup="dialog">Bring it here</button>`) : ""}
           ${setRow("Import from Playnite", "", `<button class="ln-button ln-button--secondary ln-button--sm" data-action="playnite-open" aria-haspopup="dialog">Import</button>`)}
           ${setRow("Recent activity", "", b("secondary", 'data-action="show-log"', "Show"))}
           ${S.logText ? `<div class="log">${esc(S.logText)}</div>` : ""}`) + sub("Captures", "", capturesRows(s))],

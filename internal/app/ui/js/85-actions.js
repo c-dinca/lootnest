@@ -647,6 +647,7 @@
     "shot-open"(el) { const it = itemFor(el); if (it) { S.dialog = { kind: "shots", ik: it.kind, iid: it.id, i: +el.dataset.i }; renderOverlay(); focusOverlay(); } },
     "capture-open"(el) { api.openCapture(el.dataset.path).catch((e) => toast(errText(e), "error")); },
     "playnite-open": () => openPlaynite(),
+    "win-open": () => openWinBring(),
     "itch-keys": () => api.open("store", ITCH_KEYS).catch((e) => toast(errText(e), "error")),
     "link-setup"() {
       const L = S.link = S.link || {};
@@ -770,6 +771,18 @@
       else if (r.error) toast(r.error, "error");
     },
     "pn-unmatched"() { S.dialog.unmatched = !S.dialog.unmatched; renderOverlay(); },
+    async "win-dir"() {
+      const D = S.dialog, r = await browse("winDir", D.dir);
+      if (r.path && S.dialog === D) winPreview(D, r.path);
+      else if (r.error) toast(r.error, "error");
+    },
+    "win-pick"(el) { winPreview(S.dialog, el.dataset.dir); },
+    "win-missing"() { S.dialog.missing = !S.dialog.missing; renderOverlay(); },
+    async "win-go"() {
+      const D = S.dialog;
+      D.busy = true; D.error = ""; renderOverlay();
+      try { await api.winApply(D.dir); } catch (e) { D.busy = false; D.error = errText(e); if (S.dialog === D) renderOverlay(); }
+    },
     async "pn-go"() {
       const D = S.dialog;
       D.busy = true; D.error = ""; renderOverlay();

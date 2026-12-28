@@ -320,6 +320,11 @@ func (e *Engine) Activate(cfg *Config, gameID, playerID string, opt ActivateOpti
 	}
 
 	active := e.Store.LoadState()[gameID]
+	if active == OwnerNobody {
+		// The files in place are no profile's (Lootnest came from Windows,
+		// FromWindowsPlan): they're kept in backups, never saved to anyone.
+		active, opt.FirstOwner = "", OwnerNobody
+	}
 	if active != "" && cfg.Player(active) == nil {
 		active = "" // that player was deleted
 	}

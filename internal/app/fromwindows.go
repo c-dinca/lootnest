@@ -1,0 +1,155 @@
+package app
+
+import (
+	"errors"
+	"os"
+	"path/filepath"
+	"strings"
+	"time"
+
+	"lootnest/internal/core"
+)
+
+// Bring Lootnest from Windows (core/fromwindows.go), on Linux: the user
+// points at the data folder Lootnest made on Windows, read on a mounted
+// drive or from a copy, sees what comes and what doesn't, and the folder
+// is copied beside Lootnest's own; the next start puts it in place.
+
+// fromWindowsNote is what the start found to put in place, for the log.
+var fromWindowsNote string
+
+// finishFromWindows puts the folder brought from Windows in place before
+// anything reads Lootnest's data folder (Run).
+func finishFromWindows() {
+	ok, aside, err := core.FinishFromWindows(DataDir(), time.Now())
+	switch {
+	case err != nil:
+		fromWindowsNote = "ERROR putting Lootnest's folder from Windows in place: " + err.Error()
+	case ok && aside != "":
+		fromWindowsNote = "Lootnest's folder from Windows is in place; the one from before is kept in " + aside
+	case ok:
+		fromWindowsNote = "Lootnest's folder from Windows is in place"
+	}
+}
+
+// winRoots are where a Windows data folder may be: every mounted drive
+// that may be Windows', and the home folder (a copy kept there).
+func winRoots() []string {
+	roots := core.LinuxMounts()
+	if h, err := os.UserHomeDir(); err == nil {
+		roots = append(roots, h)
+	}
+	return roots
+}
+
+// apiWinFind lists the Windows data folders found on this PC.
+func (a *App) apiWinFind() (map[string]any, error) {
+	if a.env.OS != "linux" {
+		return nil, errors.New("This brings Lootnest from Windows to Linux; it's for Lootnest on Linux.")
+	}
+	found := core.FindWindowsData(winRoots())
+	if found == nil {
+		found = []core.WindowsData{}
+	}
+	return map[string]any{"found": found}, nil
+}
+
+// winHere says whether Lootnest here already has something of its own.
+func (a *App) winHere() bool {
+	recent := len(a.store.LoadRecent()) > 0
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	return recent || len(a.cfg.Games) > 0 || len(a.cfg.Players) > 1 || len(a.cfg.Tags) > 0
+}
+
+func (a *App) winPlan(dir string) (*core.FromWindowsPlan, error) {
+	dir = filepath.Clean(strings.TrimSpace(dir))
+	if dir == "" || dir == "." {
+		return nil, errors.New("Choose the folder first.")
+	}
+	if strings.EqualFold(dir, filepath.Clean(DataDir())) {
+		return nil, errors.New("That's Lootnest's own folder on this PC.")
+	}
+	return core.PlanFromWindows(dir, a.env, a.libraryGames(), core.LinuxMounts(), a.winHere())
+}
+
+// apiWinPlan answers with a "winPlan" event: what bringing dir here does.
+func (a *App) apiWinPlan(dir string) error {
+	if a.env.OS != "linux" {
+		return errors.New("This is for Lootnest on Linux.")
+	}
+	go func() {
+		out := map[string]any{"req": dir}
+		if p, err := a.winPlan(dir); err != nil {
+			out["error"] = err.Error()
+		} else {
+			out["plan"] = p
+		}
+		a.emit("winPlan", out)
+	}()
+	return nil
+}
+
+// apiWinApply copies dir beside Lootnest's folder, rewritten for this PC,
+// and starts Lootnest again to put it in place; "winDone" says how it went.
+func (a *App) apiWinApply(dir string) error {
+	if a.env.OS != "linux" {
+		return errors.New("This is for Lootnest on Linux.")
+	}
+	if g := a.gameRunning(); g != "" {
+		return errors.New("Close " + g + " first.")
+	}
+	go func() {
+		p, err := a.winPlan(dir)
+		if err == nil {
+			_, err = core.ApplyFromWindows(p, a.env, DataDir(), time.Now())
+		}
+		if err != nil {
+			a.logf("ERROR bringing Lootnest from Windows (%s): %v", dir, err)
+			a.emit("winDone", map[string]any{"error": "Nothing changed here: " + err.Error()})
+			return
+		}
+		a.logf("Brought Lootnest from Windows (%s): %d profiles, %d games with profiles; it's put in place at the next start",
+			p.Src, p.Profiles, len(p.Games))
+		a.emit("winDone", map[string]any{"ok": true})
+		time.Sleep(1500 * time.Millisecond)
+		a.ui(func() { a.restart(false) })
+	}()
+	return nil
+}
+
+// fillPrefixes gives a game with profiles the Wine prefix it runs in here
+// when it has none yet: one brought from Windows before Proton ever ran
+// it, or before it was installed. After each scan, on Linux only.
+func (a *App) fillPrefixes() {
+	if a.env.OS != "linux" {
+		return
+	}
+	a.mu.Lock()
+	cfg := a.cfg.Clone()
+	a.mu.Unlock()
+	changed := false
+	for i := range cfg.Games {
+		g := &cfg.Games[i]
+		if g.Prefix != "" {
+			continue
+		}
+		switch g.Launch.Type {
+		case "steam":
+			g.Prefix = a.newPrefix(g.Launch.AppID, "")
+		case "exe":
+			if exe, err := a.env.ResolveExe(g.Launch.Exe); err == nil {
+				g.Prefix = a.newPrefix(0, exe)
+			}
+		}
+		if g.Prefix != "" {
+			a.logf("%s runs in the Wine prefix %s", g.Name, g.Prefix)
+			changed = true
+		}
+	}
+	if changed {
+		if err := a.saveConfig(cfg); err != nil {
+			a.logf("ERROR saving the games' prefixes: %v", err)
+		}
+	}
+}

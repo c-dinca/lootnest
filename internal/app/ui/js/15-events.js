@@ -181,6 +181,10 @@
       case "playniteDone":
         playniteEvent(ev);
         break;
+      case "winPlan":
+      case "winDone":
+        winEvent(ev);
+        break;
       case "unsortedCaptures":
         S.unsorted = { items: ev.items || [], total: ev.total || 0, folders: ev.folders || [] };
         {

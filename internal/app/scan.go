@@ -334,6 +334,7 @@ func (a *App) startScan() {
 		a.emit("found", map[string]any{"scanning": false})
 		go a.scriptsLibraryChanged()
 		go a.noteCopies()
+		go a.fillPrefixes()
 		a.scanCapturesSoon()
 		a.sizesSoon()
 	}()
