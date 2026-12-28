@@ -558,6 +558,12 @@ func PlanFromWindows(src string, env *Env, found []FoundGame, mounts []string, h
 	}
 
 	// Library keys: only those made of Windows folders change.
+	taken := map[string]bool{}
+	for _, k := range keys {
+		if !strings.HasPrefix(k, "dir:") {
+			taken[k] = true
+		}
+	}
 	for _, k := range keys {
 		d, ok := strings.CutPrefix(k, "dir:")
 		if !ok {
@@ -582,10 +588,13 @@ func PlanFromWindows(src string, env *Env, found []FoundGame, mounts []string, h
 				steamID = f.SteamID
 			}
 		}
-		if f, ok := match(name, steamID, dirHere); ok {
+		if f, ok := match(name, steamID, dirHere); ok && !taken[f.Key] {
+			// One Windows key per game here: a second (two copies of a
+			// game on Windows) keeps its own key and history.
+			taken[f.Key] = true
 			p.keys[k] = f.Key
 			p.Library++
-		} else if name != "" {
+		} else if !ok && name != "" {
 			p.Missing = append(p.Missing, name)
 		}
 	}
@@ -601,6 +610,7 @@ func PlanFromWindows(src string, env *Env, found []FoundGame, mounts []string, h
 			}
 		}
 		oldDir, newDir := "", ""
+		g.WinPaths = true
 		switch g.Launch.Type {
 		case "steam":
 			if sg, ok := steam[g.Launch.AppID]; ok {
@@ -614,9 +624,7 @@ func PlanFromWindows(src string, env *Env, found []FoundGame, mounts []string, h
 			}
 		default:
 			exe := g.Launch.Exe
-			if _, parts, ok := winAbs(exe); ok && len(parts) > 1 {
-				oldDir = exe[:strings.LastIndexAny(exe, `\/`)]
-			}
+			oldDir = winGameDir(exe)
 			var f FoundGame
 			ok := false
 			if here, mapped := drives.Path(exe); mapped && isFile(here) {
@@ -630,28 +638,15 @@ func PlanFromWindows(src string, env *Env, found []FoundGame, mounts []string, h
 			if ok {
 				wg.Found, wg.Where = true, f.Dir
 				newDir = f.Dir
-				exeHere, _ := env.ResolveExe(f.Exe)
-				if exeHere == "" {
-					exeHere = f.Exe
-				}
-				if g.Launch.Type == "uri" && f.URI != "" {
-					g.Launch.URI = f.URI
-				}
-				if g.Launch.Type == "uri" && f.URI == "" {
-					g.Launch.Type, g.Launch.URI = "exe", ""
-				}
-				if exeHere != "" {
-					g.Launch.Exe = env.Tokenize(exeHere)
-				}
-				g.Prefix = f.Prefix
-				if g.Prefix == "" && WindowsProgram(exeHere) {
-					if pf := env.DefaultWinePrefix(); pf != "" {
-						g.Prefix = env.Tokenize(pf)
-					}
-				}
+				placeWinGame(g, f, env)
 			}
 		}
 		for j, pe := range g.Paths {
+			if newDir == "" && oldDir != "" {
+				if _, in := insideWin(pe.Path, oldDir); in {
+					continue // kept until the game is found here (AdoptWinGames)
+				}
+			}
 			g.Paths[j].Path = hereWinPath(pe.Path, oldDir, newDir, drives, env)
 		}
 		p.Games = append(p.Games, wg)
@@ -694,14 +689,7 @@ func hereWinPath(p, oldDir, newDir string, drives DriveMap, env *Env) string {
 		return p
 	}
 	if oldDir != "" && newDir != "" {
-		_, op, _ := winAbs(oldDir)
-		_, pp, _ := winAbs(p)
-		inside := len(pp) >= len(op) && len(op) > 0
-		for i := 0; inside && i < len(op); i++ {
-			inside = strings.EqualFold(op[i], pp[i])
-		}
-		if inside {
-			rest := pp[len(op):]
+		if rest, in := insideWin(p, oldDir); in {
 			n, cur := deepest(newDir, rest)
 			return env.Tokenize(filepath.Join(append([]string{cur}, rest[n:]...)...))
 		}
@@ -713,6 +701,94 @@ func hereWinPath(p, oldDir, newDir string, drives DriveMap, env *Env) string {
 		return env.Tokenize(here)
 	}
 	return p
+}
+
+// insideWin answers the parts of the Windows path p below the Windows
+// folder dir, when p is inside it (case aside, as on Windows).
+func insideWin(p, dir string) ([]string, bool) {
+	dl, op, ok1 := winAbs(dir)
+	pl, pp, ok2 := winAbs(p)
+	if !ok1 || !ok2 || !strings.EqualFold(dl, pl) || len(op) == 0 || len(pp) < len(op) {
+		return nil, false
+	}
+	for i := range op {
+		if !strings.EqualFold(op[i], pp[i]) {
+			return nil, false
+		}
+	}
+	return pp[len(op):], true
+}
+
+// winGameDir is the folder of a game's Windows exe, "" when exe isn't a
+// Windows path (or is a drive's top).
+func winGameDir(exe string) string {
+	if _, parts, ok := winAbs(exe); ok && len(parts) > 1 {
+		return exe[:strings.LastIndexAny(exe, `\/`)]
+	}
+	return ""
+}
+
+// placeWinGame points a game brought from Windows at its copy found here:
+// its program, how it starts and the Wine prefix it runs in.
+func placeWinGame(g *Game, f FoundGame, env *Env) {
+	exeHere, _ := env.ResolveExe(f.Exe)
+	if exeHere == "" {
+		exeHere = f.Exe
+	}
+	if g.Launch.Type == "uri" && f.URI != "" {
+		g.Launch.URI = f.URI
+	}
+	if g.Launch.Type == "uri" && f.URI == "" {
+		g.Launch.Type, g.Launch.URI = "exe", ""
+	}
+	if exeHere != "" {
+		g.Launch.Exe = env.Tokenize(exeHere)
+	}
+	g.Prefix = f.Prefix
+	if g.Prefix == "" && WindowsProgram(exeHere) {
+		if pf := env.DefaultWinePrefix(); pf != "" {
+			g.Prefix = env.Tokenize(pf)
+		}
+	}
+	// A program made for Linux has no prefix to wait for.
+	g.WinPaths = WindowsProgram(exeHere)
+}
+
+// AdoptWinGames points games with profiles brought from Windows that
+// weren't installed then (their program is still a Windows path) at the
+// one game found here by that name, after a scan: the program, the prefix
+// and the save paths that were in the game's folder. It answers the names
+// of the games it changed.
+func AdoptWinGames(cfg *Config, found []FoundGame, env *Env) []string {
+	byName := map[string][]FoundGame{}
+	for _, f := range found {
+		if f.Exe != "" {
+			byName[norm(f.Name)] = append(byName[norm(f.Name)], f)
+		}
+	}
+	var changed []string
+	for i := range cfg.Games {
+		g := &cfg.Games[i]
+		if g.Launch.Type == "steam" {
+			continue
+		}
+		oldDir := winGameDir(g.Launch.Exe)
+		fs := byName[norm(g.Name)]
+		if oldDir == "" || norm(g.Name) == "" || len(fs) != 1 {
+			continue
+		}
+		f := fs[0]
+		dir := f.Dir
+		if dir == "" {
+			dir = filepath.Dir(f.Exe)
+		}
+		for j, pe := range g.Paths {
+			g.Paths[j].Path = hereWinPath(pe.Path, oldDir, dir, nil, env)
+		}
+		placeWinGame(g, f, env)
+		changed = append(changed, g.Name)
+	}
+	return changed
 }
 
 // deployedMods says whether any game's mods were in its folder on Windows.
@@ -919,11 +995,12 @@ func ApplyFromWindows(p *FromWindowsPlan, env *Env, dataDir string, now time.Tim
 	if err := st.SaveConfig(p.hereConfig(drives, env)); err != nil {
 		return "", err
 	}
+	// Whatever is in a game's folders here is no profile's, whether or not
+	// a profile's files were in place on Windows: the first swap keeps it
+	// in backups and saves it to nobody.
 	state := map[string]string{}
-	for id, who := range p.state {
-		if who != "" && p.cfg.Game(id) != nil {
-			state[id] = OwnerNobody
-		}
+	for _, g := range p.cfg.Games {
+		state[g.ID] = OwnerNobody
 	}
 	if err := writeJSONAtomic(st.StatePath(), state); err != nil {
 		return "", err

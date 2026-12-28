@@ -151,6 +151,16 @@ func (a *App) startSwap(req swapRequest) (Need, error) {
 	if a.isRunning(g) {
 		return Need{}, fmt.Errorf("%s is already running. Close it first, then pick who's playing.", g.Name)
 	}
+	if g.WinPaths && g.Prefix == "" {
+		// Brought from Windows: Proton or Wine may have made its prefix
+		// since the last scan.
+		a.fillPrefixes()
+		if now := a.gameNow(g.ID); now != nil {
+			cg := cfg.Game(g.ID)
+			*cg = *now
+			g = cg
+		}
+	}
 	if err := a.eng.CheckPaths(g); err != nil {
 		return Need{}, err
 	}

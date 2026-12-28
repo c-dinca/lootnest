@@ -97,7 +97,24 @@ func (e *Engine) envOf(g *Game) (*Env, error) {
 	if e.Env == nil {
 		return nil, errors.New("no folders to read the game's paths in")
 	}
+	if g.WinPaths && g.Prefix == "" && e.Env.OS == "linux" {
+		return nil, ErrNoPrefixYet{g.Name, g.Launch.Type == "steam"}
+	}
 	return e.Env.For(g.Prefix)
+}
+
+// ErrNoPrefixYet: a game brought from Windows has no Wine prefix here yet,
+// so where its saves go isn't known.
+type ErrNoPrefixYet struct {
+	Name  string
+	Steam bool
+}
+
+func (e ErrNoPrefixYet) Error() string {
+	if e.Steam {
+		return e.Name + " hasn't run on this PC yet, so Proton hasn't made its folder for saves. Start it once from Steam and close it, then play it from Lootnest."
+	}
+	return e.Name + " hasn't run on this PC yet, so Wine hasn't made its folder for saves. Start it once with Wine and close it, then play it from Lootnest."
 }
 
 // CheckPaths validates a game's paths without touching anything.

@@ -35,7 +35,7 @@
         ${games.length ? `<ul class="lo-list">${games.slice(0, WIN_SHOWN).map((g) => `<li class="lo-item"><span class="ln-lamp${g.found ? " ln-lamp--on" : " ln-lamp--warn"}" aria-hidden="true"></span>
           <div class="lo-main"><b>${esc(g.name)}</b><span class="gpage-hint">${g.found ? `Installed here${g.where ? ", " + esc(g.where) : ""}` : "Not installed here yet. Its profiles come along and are used once it is."}</span></div>
           ${g.saves ? `<span class="ln-tag">${g.saves} ${g.saves === 1 ? "profile" : "profiles"}</span>` : ""}</li>`).join("")}</ul>` : ""}
-        ${missing.length ? `<p class="gpage-hint">${missing.length} ${missing.length === 1 ? "game isn't" : "games aren't"} on this PC yet.
+        ${missing.length ? `<p class="gpage-hint">${missing.length} ${missing.length === 1 ? "game isn't" : "games aren't"} on this PC yet. Install ${missing.length === 1 ? "it" : "them"} here later and Lootnest finds ${missing.length === 1 ? "it" : "them"} with ${missing.length === 1 ? "its" : "their"} profiles at the next scan.
           <button class="gpage-link" data-action="win-missing" aria-expanded="${D.missing}">${D.missing ? "Hide" : "Show"}</button></p>
           ${D.missing ? `<ul class="set-folders">${missing.slice(0, WIN_SHOWN).map((x) => `<li>${esc(x)}</li>`).join("")}</ul>` : ""}` : ""}</div>`;
       body += `<div class="gpage-sub lo-sec">${gpHead("Drives")}

@@ -4,6 +4,7 @@ package core
 
 import (
 	"encoding/json"
+	"errors"
 	"os"
 	"path/filepath"
 	"slices"
@@ -279,5 +280,117 @@ func TestActivateAfterWindows(t *testing.T) {
 	}
 	if b, _ := os.ReadFile(filepath.Join(data, "profiles", "p1", "ashen", "loc-1", "slot0.sav")); string(b) != "alex's save" {
 		t.Fatal("Alex's profile was saved over")
+	}
+}
+
+func TestFromWindowsBeforeTheGamesAreHere(t *testing.T) {
+	// Fresh on Linux: Ashen Ring is installed but Proton never ran it, and
+	// Hollow Path's drive was wiped (to be installed again later).
+	w := newWinFixture(t)
+	if err := os.RemoveAll(filepath.Join(w.pfx, "..")); err != nil {
+		t.Fatal(err)
+	}
+	if err := os.RemoveAll(filepath.Join(w.f, "Games")); err != nil {
+		t.Fatal(err)
+	}
+	write(t, filepath.Join(w.src, "state.json"), `{"ashen":"p1"}`) // nobody's in Hollow Path
+	p, err := PlanFromWindows(w.src, w.env, w.found, []string{w.c, w.f}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := w.env.DataDir
+	if _, err := ApplyFromWindows(p, w.env, data, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	if _, _, err := FinishFromWindows(data, time.Now()); err != nil {
+		t.Fatal(err)
+	}
+	st := &Store{Dir: data}
+	cfg, _, _ := st.LoadConfig()
+	ashen, hollow := cfg.Game("ashen"), cfg.Game("hollow")
+	if !ashen.WinPaths || ashen.Prefix != "" {
+		t.Fatalf("Ashen Ring: %+v", ashen)
+	}
+	// Every game is nobody's, not only those someone was in on Windows, so
+	// the first play can't save what's here over a profile.
+	if got := st.LoadState(); got["ashen"] != OwnerNobody || got["hollow"] != OwnerNobody {
+		t.Fatalf("state: %v", got)
+	}
+
+	// Without its prefix, Ashen Ring's saves aren't read in the Linux home.
+	eng := &Engine{Store: st, Env: w.env}
+	var noPrefix ErrNoPrefixYet
+	if err := eng.CheckPaths(ashen); !errors.As(err, &noPrefix) || !noPrefix.Steam {
+		t.Fatalf("checked: %v", err)
+	}
+
+	// Hollow Path keeps its Windows program and in-folder saves until a
+	// scan finds it, here in another folder.
+	if hollow.Launch.Exe != `F:\Games\Hollow Path\hollow.exe` || hollow.Paths[0].Path != `f:\games\hollow path\saves` || hollow.Paths[1].Path != `{DOCUMENTS}\Hollow` {
+		t.Fatalf("Hollow Path before: %+v", hollow)
+	}
+	dir := filepath.Join(w.home, "Games", "Hollow Path")
+	write(t, filepath.Join(dir, "hollow.exe"), "MZ")
+	write(t, filepath.Join(dir, "Saves", "slot1.sav"), "new")
+	found := append(w.found, FoundGame{Key: "dir:" + dir, Name: "Hollow Path", Source: "folder", Exe: filepath.Join(dir, "hollow.exe"), Dir: dir})
+	if got := AdoptWinGames(cfg, found, w.env); !slices.Equal(got, []string{"Hollow Path"}) {
+		t.Fatalf("adopted: %v", got)
+	}
+	hollow = cfg.Game("hollow")
+	if hollow.Launch.Exe != w.env.Tokenize(filepath.Join(dir, "hollow.exe")) || hollow.Prefix != "%HOME%/.wine" || !hollow.WinPaths {
+		t.Fatalf("Hollow Path after: %+v", hollow)
+	}
+	if hollow.Paths[0].Path != w.env.Tokenize(filepath.Join(dir, "Saves")) || hollow.Paths[1].Path != `{DOCUMENTS}\Hollow` {
+		t.Fatalf("Hollow Path's saves after: %+v", hollow.Paths)
+	}
+	if err := eng.CheckPaths(hollow); err != nil {
+		t.Fatal(err)
+	}
+	if got := AdoptWinGames(cfg, found, w.env); len(got) != 0 {
+		t.Fatalf("adopted twice: %v", got)
+	}
+}
+
+func TestFromWindowsTwoCopiesOfOneGame(t *testing.T) {
+	// Two folder copies on Windows found as one game here: the second
+	// keeps its key, so its save points aren't left behind under a key
+	// that no longer has anything.
+	w := newWinFixture(t)
+	b, _ := os.ReadFile(filepath.Join(w.src, "config.json"))
+	var cfg Config
+	_ = json.Unmarshal(b, &cfg)
+	cfg.AddedGames = []FoundGame{
+		{Key: `dir:f:\games\ashen a`, Name: "Ashen Ring", SteamID: protonID},
+		{Key: `dir:f:\games\ashen b`, Name: "Ashen Ring", SteamID: protonID},
+	}
+	nb, _ := json.Marshal(cfg)
+	write(t, filepath.Join(w.src, "config.json"), string(nb))
+	write(t, filepath.Join(w.src, "savepoints", gameFileKey(`dir:f:\games\ashen a`), "p1", "point.json"), "a")
+	write(t, filepath.Join(w.src, "savepoints", gameFileKey(`dir:f:\games\ashen b`), "p1", "point.json"), "b")
+	write(t, filepath.Join(w.src, "recent.json"), `{"dir:f:\\games\\ashen b":{"at":"2026-12-20T20:00:00Z","player":"p2"}}`)
+	p, err := PlanFromWindows(w.src, w.env, w.found, []string{w.c, w.f}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	data := w.env.DataDir
+	stage, err := ApplyFromWindows(p, w.env, data, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	st := &Store{Dir: stage}
+	var points []string
+	for _, k := range []string{"steam:1245620", `dir:f:\games\ashen a`, `dir:f:\games\ashen b`} {
+		if b, err := os.ReadFile(filepath.Join(st.SavePointsDir(k), "p1", "point.json")); err == nil {
+			points = append(points, string(b))
+		}
+	}
+	slices.Sort(points)
+	if !slices.Equal(points, []string{"a", "b"}) {
+		t.Fatalf("save points kept: %v", points)
+	}
+	// The second copy's history and save points stay under one key.
+	b2 := `dir:f:\games\ashen b`
+	if st.LoadRecent()[b2].Player != "p2" || !exists(filepath.Join(st.SavePointsDir(b2), "p1", "point.json")) {
+		t.Fatalf("the second copy was split: recent %v", st.LoadRecent())
 	}
 }

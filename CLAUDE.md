@@ -2795,7 +2795,14 @@ These shipped recently, newest last:
   then restart; `fillPrefixes` after each scan on Linux), `71-fromwindows.js`
   (drawer `winbring`, Settings, Data and activity on Linux), main_linux.go
   takes `--restarted`. Harness `?linux=1&win=1|none|blocked`, shots
-  `win-bring*`. docs/TESTING.md 73.
+  `win-bring*`. `Game.WinPaths` marks a game brought from Windows:
+  without a `Prefix` on Linux `Engine.envOf` answers `ErrNoPrefixYet`
+  (start it once from Steam or Wine), never the Linux home. A folder game
+  not installed then keeps its Windows exe and in-folder paths until a
+  scan finds one game by its name (`AdoptWinGames`, from `fillPrefixes`,
+  which merges into the config as it is then); every game is
+  `OwnerNobody`; a second Windows key for the same game keeps its key.
+  docs/TESTING.md 73.
 
 **The rework (owner, 13 Nov 2026):** every screen of the launcher in one
 new look, direction A of three mockups with a sidebar: the game in focus

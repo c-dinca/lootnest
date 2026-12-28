@@ -118,38 +118,76 @@ func (a *App) apiWinApply(dir string) error {
 	return nil
 }
 
-// fillPrefixes gives a game with profiles the Wine prefix it runs in here
-// when it has none yet: one brought from Windows before Proton ever ran
-// it, or before it was installed. After each scan, on Linux only.
+// fillPrefixes finishes games with profiles brought from Windows once
+// they're here: a game that wasn't installed then is pointed at the one
+// found by its name (core.AdoptWinGames), and a game without its Wine
+// prefix gets it once Proton or Wine has made it. After each scan and
+// before a swap of such a game, on Linux only.
 func (a *App) fillPrefixes() {
 	if a.env.OS != "linux" {
 		return
 	}
 	a.mu.Lock()
 	cfg := a.cfg.Clone()
+	found := append([]core.FoundGame{}, a.found...)
 	a.mu.Unlock()
-	changed := false
+
+	// Worked out on a copy, without the lock (the prefix lookups read the
+	// disk), then put into the config as it is by then: a change saved
+	// meanwhile stays.
+	adopted := map[string]core.Game{}
+	for _, name := range core.AdoptWinGames(cfg, found, a.env) {
+		a.logf("%s brought from Windows is the copy found here", name)
+	}
+	prefixes := map[string]string{}
 	for i := range cfg.Games {
 		g := &cfg.Games[i]
-		if g.Prefix != "" {
-			continue
-		}
-		switch g.Launch.Type {
-		case "steam":
-			g.Prefix = a.newPrefix(g.Launch.AppID, "")
-		case "exe":
-			if exe, err := a.env.ResolveExe(g.Launch.Exe); err == nil {
-				g.Prefix = a.newPrefix(0, exe)
+		if g.Prefix == "" {
+			switch g.Launch.Type {
+			case "steam":
+				g.Prefix = a.newPrefix(g.Launch.AppID, "")
+			case "exe":
+				if exe, err := a.env.ResolveExe(g.Launch.Exe); err == nil {
+					g.Prefix = a.newPrefix(0, exe)
+				}
+			}
+			if g.Prefix != "" {
+				prefixes[g.ID] = g.Prefix
+				a.logf("%s runs in the Wine prefix %s", g.Name, g.Prefix)
 			}
 		}
-		if g.Prefix != "" {
-			a.logf("%s runs in the Wine prefix %s", g.Name, g.Prefix)
-			changed = true
+	}
+	for _, g := range cfg.Games {
+		if was := a.gameNow(g.ID); was != nil && was.Launch.Exe != g.Launch.Exe {
+			adopted[g.ID] = g
 		}
 	}
-	if changed {
-		if err := a.saveConfig(cfg); err != nil {
-			a.logf("ERROR saving the games' prefixes: %v", err)
+	if len(adopted) == 0 && len(prefixes) == 0 {
+		return
+	}
+	a.mu.Lock()
+	now := a.cfg.Clone()
+	a.mu.Unlock()
+	for i := range now.Games {
+		g := &now.Games[i]
+		if ag, ok := adopted[g.ID]; ok {
+			g.Launch, g.Paths, g.Prefix, g.WinPaths = ag.Launch, ag.Paths, ag.Prefix, ag.WinPaths
+		} else if pf, ok := prefixes[g.ID]; ok && g.Prefix == "" {
+			g.Prefix = pf
 		}
 	}
+	if err := a.saveConfig(now); err != nil {
+		a.logf("ERROR saving the games brought from Windows: %v", err)
+	}
+}
+
+// gameNow is a copy of a game as the config has it now, nil if it's gone.
+func (a *App) gameNow(id string) *core.Game {
+	a.mu.Lock()
+	defer a.mu.Unlock()
+	if g := a.cfg.Game(id); g != nil {
+		c := *g
+		return &c
+	}
+	return nil
 }

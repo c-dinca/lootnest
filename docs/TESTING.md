@@ -1613,3 +1613,9 @@ On a Linux PC with WebKitGTK 4.1 (Ubuntu 24.04, Fedora 40 or newer):
 5. A folder game on a Windows drive that's still mounted starts through
    Wine or umu with its profile's saves; one on a drive that's gone is
    listed as not on this PC.
+6. Play a Steam game with profiles from Lootnest before it ever ran on
+   Linux: Lootnest refuses and says to start it once from Steam (nothing
+   is copied into the Linux home). After that first start, Play works.
+7. Install a folder game with profiles that was on a wiped drive, in any
+   folder: after the scan the log says it's the copy found here, and Play
+   loads its profile's saves (those that were in its folder too).

@@ -100,6 +100,11 @@ type Game struct {
 	// Env's tokens (prefix.go); its paths are read inside it. Empty on
 	// Windows and for native games.
 	Prefix string `json:"prefix,omitempty"`
+	// WinPaths: the game came from Lootnest on Windows (FromWindowsPlan)
+	// and its paths are Windows ones, read only inside a Wine prefix. Until
+	// it has a Prefix its paths aren't read (ErrNoPrefixYet), so nothing is
+	// swapped into the Linux home.
+	WinPaths bool `json:"winPaths,omitempty"`
 }
 
 // UsesSteamWrapper reports whether Steam's Play button should go through
