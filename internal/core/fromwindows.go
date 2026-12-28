@@ -747,7 +747,9 @@ func placeWinGame(g *Game, f FoundGame, env *Env) {
 		g.Launch.Exe = env.Tokenize(exeHere)
 	}
 	g.Prefix = f.Prefix
-	if g.Prefix == "" && WindowsProgram(exeHere) {
+	// Wine's own prefix only for a plain program: a launcher's game
+	// (started by its link) lives in the launcher's prefix or none.
+	if g.Prefix == "" && f.URI == "" && WindowsProgram(exeHere) {
 		if pf := env.DefaultWinePrefix(); pf != "" {
 			g.Prefix = env.Tokenize(pf)
 		}

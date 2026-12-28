@@ -148,8 +148,14 @@ func (a *App) fillPrefixes() {
 		case "steam":
 			g.Prefix = a.newPrefix(g.Launch.AppID, "")
 		case "exe", "uri":
-			if exe, err := a.env.ResolveExe(g.Launch.Exe); err == nil && g.Launch.Exe != "" {
-				g.Prefix = a.newPrefix(0, exe)
+			// A launcher's game (Heroic, Lutris, Bottles) runs in the
+			// launcher's prefix, as the scan read it; only a plain folder
+			// game falls back to Wine's own (exe games).
+			g.Prefix = launcherPrefix(g, found, a.env)
+			if g.Prefix == "" && g.Launch.Type == "exe" {
+				if exe, err := a.env.ResolveExe(g.Launch.Exe); err == nil && g.Launch.Exe != "" {
+					g.Prefix = a.newPrefix(0, exe)
+				}
 			}
 		}
 		if g.Prefix != "" {
@@ -185,6 +191,24 @@ func (a *App) fillPrefixes() {
 	if err := a.saveConfig(now); err != nil {
 		a.logf("ERROR saving the games brought from Windows: %v", err)
 	}
+}
+
+// launcherPrefix is the prefix the scan found for the game's copy here
+// (same start link, else same program), "" when none has one.
+func launcherPrefix(g *core.Game, found []core.FoundGame, env *core.Env) string {
+	exe, _ := env.ResolveExe(g.Launch.Exe)
+	for _, f := range found {
+		if f.Prefix == "" {
+			continue
+		}
+		if g.Launch.URI != "" && f.URI == g.Launch.URI {
+			return f.Prefix
+		}
+		if fe, _ := env.ResolveExe(f.Exe); exe != "" && fe != "" && filepath.Clean(fe) == filepath.Clean(exe) {
+			return f.Prefix
+		}
+	}
+	return ""
 }
 
 // gameNow is a copy of a game as the config has it now, nil if it's gone.
