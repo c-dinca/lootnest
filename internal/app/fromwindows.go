@@ -128,53 +128,59 @@ func (a *App) fillPrefixes() {
 		return
 	}
 	a.mu.Lock()
-	cfg := a.cfg.Clone()
+	before := a.cfg.Clone()
 	found := append([]core.FoundGame{}, a.found...)
 	a.mu.Unlock()
 
 	// Worked out on a copy, without the lock (the prefix lookups read the
-	// disk), then put into the config as it is by then: a change saved
-	// meanwhile stays.
-	adopted := map[string]core.Game{}
+	// disk), then put into the config as it is by then: only into games
+	// that haven't changed meanwhile, so an edit saved since stays.
+	cfg := before.Clone()
 	for _, name := range core.AdoptWinGames(cfg, found, a.env) {
 		a.logf("%s brought from Windows is the copy found here", name)
 	}
-	prefixes := map[string]string{}
 	for i := range cfg.Games {
 		g := &cfg.Games[i]
-		if g.Prefix == "" {
-			switch g.Launch.Type {
-			case "steam":
-				g.Prefix = a.newPrefix(g.Launch.AppID, "")
-			case "exe":
-				if exe, err := a.env.ResolveExe(g.Launch.Exe); err == nil {
-					g.Prefix = a.newPrefix(0, exe)
-				}
-			}
-			if g.Prefix != "" {
-				prefixes[g.ID] = g.Prefix
-				a.logf("%s runs in the Wine prefix %s", g.Name, g.Prefix)
+		if g.Prefix != "" {
+			continue
+		}
+		switch g.Launch.Type {
+		case "steam":
+			g.Prefix = a.newPrefix(g.Launch.AppID, "")
+		case "exe", "uri":
+			if exe, err := a.env.ResolveExe(g.Launch.Exe); err == nil && g.Launch.Exe != "" {
+				g.Prefix = a.newPrefix(0, exe)
 			}
 		}
-	}
-	for _, g := range cfg.Games {
-		if was := a.gameNow(g.ID); was != nil && was.Launch.Exe != g.Launch.Exe {
-			adopted[g.ID] = g
+		if g.Prefix != "" {
+			a.logf("%s runs in the Wine prefix %s", g.Name, g.Prefix)
 		}
 	}
-	if len(adopted) == 0 && len(prefixes) == 0 {
+	type change struct{ was, now core.Game }
+	var changes []change
+	for i, g := range cfg.Games {
+		was := before.Games[i]
+		if g.Launch != was.Launch || g.Prefix != was.Prefix || g.WinPaths != was.WinPaths {
+			changes = append(changes, change{was, g})
+		}
+	}
+	if len(changes) == 0 {
 		return
 	}
 	a.mu.Lock()
 	now := a.cfg.Clone()
 	a.mu.Unlock()
-	for i := range now.Games {
-		g := &now.Games[i]
-		if ag, ok := adopted[g.ID]; ok {
-			g.Launch, g.Paths, g.Prefix, g.WinPaths = ag.Launch, ag.Paths, ag.Prefix, ag.WinPaths
-		} else if pf, ok := prefixes[g.ID]; ok && g.Prefix == "" {
-			g.Prefix = pf
+	put := 0
+	for _, c := range changes {
+		g := now.Game(c.was.ID)
+		if g == nil || g.Launch != c.was.Launch || g.Prefix != c.was.Prefix || g.WinPaths != c.was.WinPaths {
+			continue // changed since: that change stays
 		}
+		g.Launch, g.Paths, g.Prefix, g.WinPaths = c.now.Launch, c.now.Paths, c.now.Prefix, c.now.WinPaths
+		put++
+	}
+	if put == 0 {
+		return
 	}
 	if err := a.saveConfig(now); err != nil {
 		a.logf("ERROR saving the games brought from Windows: %v", err)

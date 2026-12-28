@@ -394,3 +394,31 @@ func TestFromWindowsTwoCopiesOfOneGame(t *testing.T) {
 		t.Fatalf("the second copy was split: recent %v", st.LoadRecent())
 	}
 }
+
+func TestFromWindowsSteamNameIsNotTheFolderGame(t *testing.T) {
+	// Hollow Path's folder is gone, and a Steam game of that name is here:
+	// it has no program to start, so the folder game waits to be found.
+	w := newWinFixture(t)
+	if err := os.RemoveAll(filepath.Join(w.f, "Games")); err != nil {
+		t.Fatal(err)
+	}
+	found := append(w.found, FoundGame{Key: "steam:777", Name: "Hollow Path", Source: "steam", AppID: 777, Dir: filepath.Join(w.steam, "steamapps", "common", "Hollow Path")})
+	p, err := PlanFromWindows(w.src, w.env, found, []string{w.c, w.f}, false)
+	if err != nil {
+		t.Fatal(err)
+	}
+	for _, g := range p.Games {
+		if g.ID == "hollow" && g.Found {
+			t.Fatalf("matched the Steam entry: %+v", g)
+		}
+	}
+	data := w.env.DataDir
+	stage, err := ApplyFromWindows(p, w.env, data, time.Now())
+	if err != nil {
+		t.Fatal(err)
+	}
+	cfg, _, _ := (&Store{Dir: stage}).LoadConfig()
+	if h := cfg.Game("hollow"); h.Launch.Exe != `F:\Games\Hollow Path\hollow.exe` || !h.WinPaths || h.Prefix != "" {
+		t.Fatalf("Hollow Path: %+v", h)
+	}
+}

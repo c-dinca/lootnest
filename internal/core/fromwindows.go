@@ -632,7 +632,9 @@ func PlanFromWindows(src string, env *Env, found []FoundGame, mounts []string, h
 				if m, found := match("", 0, filepath.Dir(here)); found {
 					f.Prefix, f.URI = m.Prefix, m.URI
 				}
-			} else if m, found := match(g.Name, 0, ""); found {
+			} else if m, found := match(g.Name, 0, ""); found && m.Exe != "" {
+				// Only a game with a program of its own: a Steam entry of
+				// the same name has none to start.
 				f, ok = m, true
 			}
 			if ok {
