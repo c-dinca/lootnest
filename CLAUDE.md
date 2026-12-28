@@ -2764,6 +2764,45 @@ These shipped recently, newest last:
   `tryready` (`viewTryReady`: where, what was left out, three steps,
   `try-play`). Harness shot `mods-save-ready`. docs/TESTING.md 72.
   Released as 2.24.2 at the owner's ask (25 Nov).
+- **Lootnest from Windows to Linux** (the owner, 28 Dec 2026: their PC
+  goes to CachyOS beside a small Windows on C:, D: and F: given to Linux,
+  and Lootnest's profiles and saves must come along). `core/fromwindows.go`:
+  `FindWindowsData` (a root, its Lootnest folder, one level down, and
+  `Users/*/AppData/Local/Lootnest`, names in any case via `childFold`) over
+  `LinuxMounts` (/proc/self/mounts: Windows file systems and /run/media,
+  /media, /mnt) and the home folder; `ReadWindowsData` refuses Linux's own
+  folder (`madeOnWindows`: a game with a Prefix means Linux). `GuessDrives`
+  gives each drive letter the mount where most of the config's Windows
+  paths are found (`deepest`), ties left unknown; `DriveMap.Path` keeps the
+  spelling on disk. `PlanFromWindows`: `dir:` keys become the keys of the
+  same games found here (folder, Steam id, then a unique name); games with
+  profiles get their exe, `Prefix` (Proton's, the found game's, else
+  Wine's own) and paths (`hereWinPath`: tokens as they are, in the game's
+  old folder to its new one, `winUserPath` turns `X:\Users\<u>\...` into
+  %APPDATA%, {DOCUMENTS}... so the prefix reads them, else the drive map);
+  `Secrets` (DPAPI settings, `winSecrets`), `Left` (TV link, offline
+  rules, mods deployed on Windows), `Blocked` by a pending swap.
+  `ApplyFromWindows` copies (verified, `fromWindowsSkip`: WebView2, apps,
+  logs, the scan, sizes, copies ledger, link.json, plugin secrets, mods'
+  deployed.json and journal) into `FromWindowsStaging` (`<data>.from-windows`),
+  writes the rewritten config, `RekeyGame` and savepoints/mods folders per
+  key, and state.json with every game `OwnerNobody`; the marker last.
+  `Engine.Activate` and `startSwap` read `OwnerNobody` in the state as
+  "nobody's files": backed up, never saved to a profile.
+  `FinishFromWindows` (from `Run`, before the Store) renames Lootnest's
+  folder to `<data>.before-windows-<time>` and puts the copy in.
+  App: `app/fromwindows.go` (`ps_winFind`, `ps_winPlan`, `ps_winApply`
+  then restart; `fillPrefixes` after each scan on Linux), `71-fromwindows.js`
+  (drawer `winbring`, Settings, Data and activity on Linux), main_linux.go
+  takes `--restarted`. Harness `?linux=1&win=1|none|blocked`, shots
+  `win-bring*`. `Game.WinPaths` marks a game brought from Windows:
+  without a `Prefix` on Linux `Engine.envOf` answers `ErrNoPrefixYet`
+  (start it once from Steam or Wine), never the Linux home. A folder game
+  not installed then keeps its Windows exe and in-folder paths until a
+  scan finds one game by its name (`AdoptWinGames`, from `fillPrefixes`,
+  which merges into the config as it is then); every game is
+  `OwnerNobody`; a second Windows key for the same game keeps its key.
+  docs/TESTING.md 73.
 
 **The rework (owner, 13 Nov 2026):** every screen of the launcher in one
 new look, direction A of three mockups with a sidebar: the game in focus

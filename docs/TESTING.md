@@ -1588,3 +1588,34 @@ On a Linux PC with WebKitGTK 4.1 (Ubuntu 24.04, Fedora 40 or newer):
    save is in (the one the game reads), the saves left out of the run,
    and the steps; Play as <run> starts the game as the run, Later closes
    it.
+
+## 73. Bringing Lootnest from Windows to Linux
+
+1. On Windows, close Lootnest. On Linux (a dual boot), mount the Windows
+   drive in the file manager. Settings, Data and activity, Lootnest from
+   Windows: the drawer finds `.../Users/<you>/AppData/Local/Lootnest` by
+   itself. A copy in the home folder is found too, and Choose another
+   picks any folder.
+2. The plan: the Windows drives that are mounted are listed with where
+   they are, the ones that aren't (a drive given to Linux) are named,
+   each game with profiles says whether it's installed here, and the keys
+   to set again are listed. A swap that didn't finish on Windows stops it
+   with a reason.
+3. Bring it here: Lootnest starts again; the log says the folder from
+   Windows is in place and where the old one is kept. Profiles, runs,
+   collections, time played and save points are there; the Windows
+   folder hasn't changed (its config.json's date).
+4. A Steam game with profiles run through Proton (installed, not yet
+   started on Linux): after a scan and its first start through Steam,
+   the log says which prefix it runs in. Play as a profile from
+   Lootnest: the backups have whatever was in place (Steam Cloud's
+   download, say), and the game loads that profile's save.
+5. A folder game on a Windows drive that's still mounted starts through
+   Wine or umu with its profile's saves; one on a drive that's gone is
+   listed as not on this PC.
+6. Play a Steam game with profiles from Lootnest before it ever ran on
+   Linux: Lootnest refuses and says to start it once from Steam (nothing
+   is copied into the Linux home). After that first start, Play works.
+7. Install a folder game with profiles that was on a wiped drive, in any
+   folder: after the scan the log says it's the copy found here, and Play
+   loads its profile's saves (those that were in its folder too).

@@ -1232,6 +1232,7 @@
       else if (kind === "workDir") emit({ type: "browse", reqId: id, path: "D:\\Games\\Phantom Blade Zero\\Binaries\\Win64" });
       else if (kind === "gameDir") emit({ type: "browse", reqId: id, path: "E:\\Jocuri PC" });
       else if (kind === "playniteDir") emit({ type: "browse", reqId: id, path: "D:\\Apps\\Playnite" });
+      else if (kind === "winDir") emit({ type: "browse", reqId: id, path: "/home/alex/Kept/Lootnest" });
       else if (kind === "art") emit({ type: "browse", reqId: id, path: "C:\\Users\\cris\\Pictures\\My cover.png" });
       else if (kind === "plugin") emit({ type: "browse", reqId: id, path: "C:\\Users\\cris\\Downloads\\handy-tools.zip" });
       else if (kind === "mod" || kind === "modDir") emit({ type: "browse", reqId: id, path: kind === "mod" ? (q.get("modsave") ? "C:\\Users\\cris\\Downloads\\Prologue Skip with Gold Medals.zip" : "C:\\Users\\cris\\Downloads\\PBZ Reshade and Steam fix.zip") : "C:\\Users\\cris\\Downloads\\PBZ HD Textures" });
@@ -1294,6 +1295,28 @@
     },
     ps_playniteApply: () => { emit({ type: "playniteDone", id: "20261108-120000", games: 6, seconds: 179 * 3600 + 1200, skipped: 0 }, 300); return ok(); },
     ps_playniteUndo: () => ok(),
+    // Bring Lootnest from Windows (Linux): ?win=1 (found), none, blocked.
+    ps_winFind: () => ok({ found: q.get("win") === "none" ? [] : [
+      { dir: "/run/media/alex/Windows/Users/Alex/AppData/Local/Lootnest", profiles: 3, games: 4, changed: iso(1 * d) },
+      { dir: "/home/alex/Kept/Lootnest", profiles: 3, games: 4, changed: iso(9 * d) },
+    ] }),
+    ps_winPlan: (dir) => {
+      const plan = { src: dir, profiles: 3, library: 41, here: true,
+        drives: { C: "/run/media/alex/Windows", F: "/run/media/alex/Data" }, noDrive: ["D:"],
+        games: [
+          { id: "bg3", name: "Baldur's Gate 3", found: true, where: "/home/alex/.local/share/Steam/steamapps/common/Baldurs Gate 3", saves: 2 },
+          { id: "eldenring", name: "Elden Ring", found: true, where: "/home/alex/.local/share/Steam/steamapps/common/ELDEN RING", saves: 1 },
+          { id: "hollow", name: "Hollow Tale", found: true, where: "/run/media/alex/Data/Games/Hollow Tale", saves: 3 },
+          { id: "stardew", name: "Stardew Valley", found: false, saves: 2 },
+        ],
+        missing: ["Phantom Blade Zero", "Stardew Valley (with profiles)", "Tunic"],
+        secrets: ["Steam Web API key", "GOG connection"],
+        left: ["TV streaming set-up (Lootnest Link)", "games kept offline (Windows Firewall's rules)"],
+        blocked: q.get("win") === "blocked" ? "A swap of Elden Ring didn't finish on Windows. Start Lootnest on Windows once, so it finishes it, then bring it here." : "" };
+      emit({ type: "winPlan", req: dir, plan }, 300);
+      return ok();
+    },
+    ps_winApply: () => { emit({ type: "winDone", ok: true }, 600); return ok(); },
     ps_runningApps: () => ok([
       { name: "Discord.exe", path: "C:\\Users\\cris\\AppData\\Local\\Discord\\app-1.0.9170\\Discord.exe" },
       { name: "msedge.exe", path: "C:\\Program Files (x86)\\Microsoft\\Edge\\Application\\msedge.exe" },

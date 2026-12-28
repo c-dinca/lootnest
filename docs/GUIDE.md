@@ -117,6 +117,8 @@ The Linux version is new. It finds the games of Steam (native, Flatpak or Snap),
 - **Screenshots** on X11 are of the game's window. On Wayland they're of the whole screen, through the desktop, which may ask you the first time; a save point's picture is left out there.
 - **The tray** needs AppIndicator support on the desktop (on GNOME, the AppIndicator extension). Keys you give Lootnest are kept encrypted with a key in your desktop's keyring.
 
+- **Coming from Windows:** Settings > Data and activity > **Lootnest from Windows** brings your profiles, runs, saves, save points, time played and collections from Lootnest on Windows. Close Lootnest on Windows first. Then mount the Windows drive in your file manager, or copy its `AppData\Local\Lootnest` folder to a drive Linux keeps. The Windows folder is only read. Keys Windows kept encrypted (Steam Web API, SteamGridDB, itch.io, GOG, the backups' password) are asked for again. A game installed on Linux later picks up its profiles once a scan finds it.
+
 Not on Linux yet: the FPS counter, controller batteries, Vibrate and the PlayStation controller as an Xbox one, TV mode, the FPS counter, unlock notes over a game (they come as notifications), Keep a game offline, mods from Nexus, and updating Lootnest from inside it.
 
 ## PlaySwap

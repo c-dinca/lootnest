@@ -260,6 +260,9 @@ func (a *App) bind() {
 	must(a.w.Bind("ps_playnitePreview", a.apiPlaynitePreview))
 	must(a.w.Bind("ps_playniteApply", a.apiPlayniteApply))
 	must(a.w.Bind("ps_playniteUndo", a.apiPlayniteUndo))
+	must(a.w.Bind("ps_winFind", a.apiWinFind))
+	must(a.w.Bind("ps_winPlan", a.apiWinPlan))
+	must(a.w.Bind("ps_winApply", a.apiWinApply))
 	must(a.w.Bind("ps_hide", func() { plat.ShowWindow(a.hwnd, plat.SW_HIDE) }))
 	must(a.w.Bind("ps_quit", func() { a.ui(func() { a.quit(false) }) }))
 }
@@ -884,6 +887,9 @@ func (a *App) apiBrowse(reqID, kind, start string) {
 			opt.Folder = true
 		case "playniteDir":
 			opt.Title = "Choose Playnite's folder"
+			opt.Folder = true
+		case "winDir":
+			opt.Title = "Choose Lootnest's folder from Windows"
 			opt.Folder = true
 		case "update":
 			opt.Title = "Choose the update"

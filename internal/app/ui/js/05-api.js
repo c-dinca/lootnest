@@ -235,6 +235,9 @@
     playnitePreview: (dir, player) => call("ps_playnitePreview", dir, player),
     playniteApply: (dir, player, o) => call("ps_playniteApply", dir, player, o),
     playniteUndo: (id) => call("ps_playniteUndo", id),
+    winFind: () => call("ps_winFind"),
+    winPlan: (dir) => call("ps_winPlan", dir),
+    winApply: (dir) => call("ps_winApply", dir),
   };
 
   // Small per-PC preferences (sort, cover size), kept in the WebView's own

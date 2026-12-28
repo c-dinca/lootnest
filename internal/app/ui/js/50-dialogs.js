@@ -117,6 +117,8 @@
       o.innerHTML = viewUnsorted();
     } else if (D.kind === "playnite") {
       o.innerHTML = viewPlaynite();
+    } else if (D.kind === "winbring") {
+      o.innerHTML = viewWinBring();
     } else if (D.kind === "updhist") {
       o.innerHTML = viewUpdHistory();
     } else if (D.kind === "achdoc") {

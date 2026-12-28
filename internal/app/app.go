@@ -263,6 +263,7 @@ func (a *App) steamAccount() string {
 func Run(opt Options) error {
 	a := &App{sessions: map[string]*Session{}, requests: map[string]string{}}
 	a.exePath = AppExe()
+	finishFromWindows()
 	a.store = &core.Store{Dir: DataDir()}
 	if err := os.MkdirAll(a.store.Dir, 0o755); err != nil {
 		return err
@@ -292,6 +293,9 @@ func Run(opt Options) error {
 	a.safe = opt.Safe
 	a.openBP = cfg.Settings.OpenBigPicture && !first && !opt.StartHidden && opt.LaunchGame == "" && !a.safe
 	a.logf("Lootnest %s started (steam: %q)", Version, a.env.SteamPath)
+	if fromWindowsNote != "" {
+		a.logf("%s", fromWindowsNote)
+	}
 	core.ItchTrace = func(host, path string) { a.logf("itch.io: asked %s%s", host, path) }
 	core.GogTrace = func(host, path string) { a.logf("GOG: asked %s%s", host, path) }
 	if a.safe {
