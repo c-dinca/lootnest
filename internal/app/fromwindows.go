@@ -151,8 +151,9 @@ func (a *App) fillPrefixes() {
 			// A launcher's game (Heroic, Lutris, Bottles) runs in the
 			// launcher's prefix, as the scan read it; only a plain folder
 			// game falls back to Wine's own (exe games).
-			g.Prefix = launcherPrefix(g, found, a.env)
-			if g.Prefix == "" && g.Launch.Type == "exe" {
+			pf, launcher := launcherPrefix(g, found, a.env)
+			g.Prefix = pf
+			if g.Prefix == "" && !launcher && g.Launch.Type == "exe" {
 				if exe, err := a.env.ResolveExe(g.Launch.Exe); err == nil && g.Launch.Exe != "" {
 					g.Prefix = a.newPrefix(0, exe)
 				}
@@ -194,21 +195,35 @@ func (a *App) fillPrefixes() {
 }
 
 // launcherPrefix is the prefix the scan found for the game's copy here
-// (same start link, else same program), "" when none has one.
-func launcherPrefix(g *core.Game, found []core.FoundGame, env *core.Env) string {
-	exe, _ := env.ResolveExe(g.Launch.Exe)
+// (same start link, else same program), and whether that copy is a
+// launcher's (Heroic, Lutris, Bottles: started by its link), whose prefix
+// is the launcher's to make, never Wine's own.
+func launcherPrefix(g *core.Game, found []core.FoundGame, env *core.Env) (string, bool) {
+	where := func(raw string) string {
+		if p, err := env.ResolveExe(raw); err == nil {
+			return filepath.Clean(p)
+		}
+		if raw == "" {
+			return ""
+		}
+		return filepath.Clean(raw)
+	}
+	exe := where(g.Launch.Exe)
+	launcher := false
 	for _, f := range found {
-		if f.Prefix == "" {
+		same := g.Launch.URI != "" && f.URI == g.Launch.URI
+		if !same && exe != "" {
+			same = where(f.Exe) == exe
+		}
+		if !same {
 			continue
 		}
-		if g.Launch.URI != "" && f.URI == g.Launch.URI {
-			return f.Prefix
+		if f.Prefix != "" {
+			return f.Prefix, true
 		}
-		if fe, _ := env.ResolveExe(f.Exe); exe != "" && fe != "" && filepath.Clean(fe) == filepath.Clean(exe) {
-			return f.Prefix
-		}
+		launcher = launcher || f.URI != ""
 	}
-	return ""
+	return "", launcher
 }
 
 // gameNow is a copy of a game as the config has it now, nil if it's gone.
