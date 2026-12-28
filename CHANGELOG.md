@@ -1,6 +1,6 @@
 # Changelog
 
-## Unreleased
+## 2.25.0
 
 - **Bring Lootnest from Windows to Linux.** On Linux, Settings, Data and activity has **Lootnest from Windows**. It finds the folder Lootnest kept on Windows (on a Windows drive mounted on the PC, or a copy of it) and shows what comes: your profiles and runs, their saves, save points, time played, collections and history. It also shows which games are installed on Linux, which drives it found, and what you need to set again (keys Windows kept encrypted, TV streaming, games kept offline). The Windows folder is only read. Lootnest makes a copy for Linux, with its folders and games pointed at their places on Linux, and starts again with it. If Lootnest on Linux already had profiles of its own, they're kept whole in a folder beside the new one. The first time you play a game with profiles, whatever save files are already in place on Linux are copied to the game's backups, then the profile's files go in.
 

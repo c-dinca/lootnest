@@ -268,7 +268,7 @@ website's: obsidian, glass over the game's art, premium and quiet.
   two Ice Grey arcs) on an obsidian tile, the same sign as the sidebar's
   (the owner, 22 Nov 2026; the red gem in a nest is gone).
 
-## Where things stand (2.24.2, beta)
+## Where things stand (2.25.0, beta)
 
 These shipped recently, newest last:
 
@@ -2802,7 +2802,7 @@ These shipped recently, newest last:
   scan finds one game by its name (`AdoptWinGames`, from `fillPrefixes`,
   which merges into the config as it is then); every game is
   `OwnerNobody`; a second Windows key for the same game keeps its key.
-  docs/TESTING.md 73.
+  docs/TESTING.md 73. Released as 2.25.0 at the owner's ask (28 Dec).
 
 **The rework (owner, 13 Nov 2026):** every screen of the launcher in one
 new look, direction A of three mockups with a sidebar: the game in focus
